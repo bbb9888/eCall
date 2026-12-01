@@ -1,0 +1,34 @@
+import helloworld.proto
+
+interface HelloWorld {
+    {
+        service_id  = 0x0015
+
+        method setHelloAsync {
+            someip { method_id 0x0001 asynchronous }
+            in  { proto helloRequest  }
+            out { proto helloResponse }
+        }
+
+        method setHelloSync {
+            someip { method_id 0x0002 synchronous }
+            in  { proto helloRequest  }
+            out { proto helloResponse }
+        }
+
+        method setHelloFireForget {
+            someip { method_id 0x0003 fire_and_forget }
+            in  { proto fireForgetRequest  }
+        }
+
+        method setHelloNoPayload {
+            someip { method_id 0x0004 asynchronous }
+            out { proto helloResponse }
+        }
+
+        broadcast notifyStatus {
+            someip { event_id 0x8003  event_group_id 0x0001 }
+            out { proto aliveStatus }
+        }
+    }
+}

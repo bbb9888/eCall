@@ -1,0 +1,174 @@
+syntax = "proto3";
+
+package bosch.nad.ecall;
+
+enum ECallCallType {
+  ECALL_CALL_TYPE_UNSPECIFIED = 0;
+  ECALL_CALL_TYPE_TEST = 1;
+  ECALL_CALL_TYPE_EMERGENCY = 2;
+}
+
+enum ECallActivationType {
+  ECALL_ACTIVATION_TYPE_UNSPECIFIED = 0;
+  ECALL_ACTIVATION_TYPE_MANUAL = 1;
+  ECALL_ACTIVATION_TYPE_AUTOMATIC = 2;
+}
+
+enum ECallPropulsionType {
+  ECALL_PROPULSION_TYPE_UNSPECIFIED = 0;
+  ECALL_PROPULSION_TYPE_GASOLINE = 1;
+  ECALL_PROPULSION_TYPE_DIESEL = 2;
+  ECALL_PROPULSION_TYPE_NATURAL_GAS = 3;
+  ECALL_PROPULSION_TYPE_PROPANE = 4;
+  ECALL_PROPULSION_TYPE_ELECTRIC = 5;
+  ECALL_PROPULSION_TYPE_HYDROGEN = 6;
+  ECALL_PROPULSION_TYPE_OTHER = 7;
+  ECALL_PROPULSION_TYPE_HYBRID = 8;
+}
+
+enum ECallCommandResultCode {
+  ECALL_COMMAND_RESULT_CODE_UNSPECIFIED = 0;
+  ECALL_COMMAND_RESULT_CODE_OK = 1;
+  ECALL_COMMAND_RESULT_CODE_ACCEPTED = 2;
+  ECALL_COMMAND_RESULT_CODE_INVALID_ARGUMENT = 3;
+  ECALL_COMMAND_RESULT_CODE_BUSY = 4;
+  ECALL_COMMAND_RESULT_CODE_NOT_FOUND = 5;
+  ECALL_COMMAND_RESULT_CODE_NOT_ALLOWED = 6;
+  ECALL_COMMAND_RESULT_CODE_INTERNAL_ERROR = 7;
+  ECALL_COMMAND_RESULT_CODE_TIMEOUT = 8;
+}
+
+enum ECallState {
+  ECALL_STATE_UNSPECIFIED = 0;
+  ECALL_STATE_IDLE = 1;
+  ECALL_STATE_PREPARING = 2;
+  ECALL_STATE_DIALING = 3;
+  ECALL_STATE_ACTIVE = 4;
+  ECALL_STATE_TERMINATING = 5;
+  ECALL_STATE_COMPLETED = 6;
+  ECALL_STATE_FAILED = 7;
+  ECALL_STATE_CANCELLED = 8;
+}
+
+enum ECallMsdTransferState {
+  ECALL_MSD_TRANSFER_STATE_UNSPECIFIED = 0;
+  ECALL_MSD_TRANSFER_STATE_PENDING = 1;
+  ECALL_MSD_TRANSFER_STATE_IN_PROGRESS = 2;
+  ECALL_MSD_TRANSFER_STATE_SUCCEEDED = 3;
+  ECALL_MSD_TRANSFER_STATE_FAILED = 4;
+}
+
+enum ECallVoiceCallState {
+  ECALL_VOICE_CALL_STATE_UNSPECIFIED = 0;
+  ECALL_VOICE_CALL_STATE_DIALING = 1;
+  ECALL_VOICE_CALL_STATE_RINGING = 2;
+  ECALL_VOICE_CALL_STATE_ACTIVE = 3;
+  ECALL_VOICE_CALL_STATE_ENDED = 4;
+}
+
+message VehiclePosition {
+  // EN 15722 unit: degree * 3,600,000.
+  sint32 latitude_milliarcseconds = 1;
+  sint32 longitude_milliarcseconds = 2;
+  bool trusted = 3;
+
+  bool direction_valid = 4;
+  // EN 15722 direction: 0..179, two degrees per unit.
+  uint32 direction_2deg = 5;
+}
+
+message VehicleData {
+  string vin = 1;
+  ECallPropulsionType propulsion = 2;
+
+  bool position_valid = 3;
+  VehiclePosition position = 4;
+
+  bool passenger_count_valid = 5;
+  uint32 passenger_count = 6;
+}
+
+message StartECallRequest {
+  // Non-zero id used to deduplicate client retries.
+  uint64 client_request_id = 1;
+  ECallCallType call_type = 2;
+  ECallActivationType activation_type = 3;
+
+  // Required for TEST and ignored for EMERGENCY.
+  string test_number = 4;
+
+  VehicleData vehicle_data = 5;
+  bool acquire_gnss = 6;
+  bool require_ims = 7;
+}
+
+message CommandResponse {
+  ECallCommandResultCode result = 1;
+  uint64 operation_id = 2;
+  int32 platform_code = 3;
+  string message = 4;
+}
+
+message StartECallResponse {
+  CommandResponse command = 1;
+  ECallState state = 2;
+}
+
+message CancelECallRequest {
+  uint64 operation_id = 1;
+}
+
+message GetECallStatusRequest {
+  uint64 operation_id = 1;
+}
+
+message ECallStatus {
+  uint64 operation_id = 1;
+  ECallState state = 2;
+  uint32 call_id = 3;
+  ECallMsdTransferState msd_state = 4;
+  ECallVoiceCallState voice_state = 5;
+  int32 last_platform_code = 6;
+  string detail = 7;
+  // Globally unique request id used to recover after a lost response/restart.
+  uint64 client_request_id = 8;
+  ECallCallType call_type = 9;
+}
+
+message GetECallStatusResponse {
+  CommandResponse command = 1;
+  ECallStatus status = 2;
+}
+
+message UpdateVehicleDataRequest {
+  uint64 operation_id = 1;
+  VehicleData vehicle_data = 2;
+}
+
+message ECallStateChangedEvent {
+  ECallStatus status = 1;
+}
+
+message MsdTransferStatusEvent {
+  uint64 operation_id = 1;
+  // Quectel's eCall status callback identifies the voice call, not an IMS transaction.
+  uint32 call_id = 2;
+  ECallMsdTransferState state = 3;
+  int32 platform_status = 4;
+}
+
+message VoiceCallChangedEvent {
+  uint64 operation_id = 1;
+  uint32 call_id = 2;
+  ECallVoiceCallState state = 3;
+  int32 end_reason = 4;
+  int32 sip_code = 5;
+}
+
+message FaultOccurredEvent {
+  uint64 operation_id = 1;
+  int32 platform_code = 2;
+  string source = 3;
+  string message = 4;
+  bool fatal = 5;
+}

@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package someip.gen.datatypeexample;
+
+
+message dataRequest  {
+    double var_double = 1;
+    float var_float = 2;
+    bool var_bool = 3;
+    bytes var_bytes = 4;
+    string var_string = 5;
+    uint32 var_uint32 = 6;
+    sint32 var_sint32 = 7;
+    fixed32 var_fixed32 = 8;
+    sfixed32 var_sfixed32 = 9;
+
+}
+
+message dataResponse {
+    bool result = 1;
+}
+
+message vectorRequest  {
+    repeated double rep_double = 1;
+    repeated bool rep_bool = 3;
+    repeated string rep_string = 4;
+    repeated uint32 rep_uint32 = 5;
+    repeated bytes rep_byte = 6;
+}
+
+message vectorResponse {
+    bool result = 1;
+}

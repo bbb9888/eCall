@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+enum OutputChannel {
+  OUTPUT_CHANNEL_NONE = 0;
+  OUTPUT_CHANNEL_SYSLOG = 1;
+  OUTPUT_CHANNEL_DLT = 2;
+  OUTPUT_CHANNEL_FILE = 4;
+  OUTPUT_CHANNEL_SOMEIP = 8;
+  OUTPUT_CHANNEL_STDOUT = 16;
+}
+
+enum Severity {
+  SEVERITY_EMERG = 0;
+  SEVERITY_ALERT = 1;
+  SEVERITY_CRIT = 2;
+  SEVERITY_ERROR = 3;
+  SEVERITY_WARNING = 4;
+  SEVERITY_NOTICE = 5;
+  SEVERITY_INFO = 6;
+  SEVERITY_DEBUG = 7;
+}
+
+message logConfiguration {
+  uint32 traceClass = 1;
+  Severity severity = 2;
+  // Bitmask of OutputChannel flags. Combine with bitwise OR.
+  uint32 selectedChannel = 3;
+}
+
+enum PowerState {
+  ON = 0;
+  OFF = 1;
+  SUSPEND = 2;
+  ECALL = 3;
+  UPDATE = 4;
+  PRODUCTION = 5;
+}
+
+message systemState {
+  PowerState systemState = 1;
+}
+
+message softwareVersion {
+  string version = 1;
+  uint32 returnCode = 2;
+}
+
+message itcItem {
+  int32 itc = 1;
+  int32 status = 2;
+}
+
+message itcList {
+  repeated itcItem items = 1;
+}
+
+message tracesEvent {
+  string tracesMessage = 1;
+}

@@ -1,0 +1,32 @@
+import diagnosticMultiService.proto
+
+interface diagnosticMultiService {
+    {
+        service_id  = 0x0105
+
+        method setPublicMethod {
+            someip { method_id 0x0001 asynchronous }
+            in  { proto methodExample  }
+            out { proto methodExample }
+        }
+
+        broadcast notifyPublicEvent {
+            someip { event_id 0x8003  event_group_id 0x0001 }
+            out { proto eventExample }
+        }
+    }
+    {
+        service_id  = 0x0106
+
+        method setRestrictedMethodOne {
+            someip { method_id 0x0001 asynchronous }
+            in  { proto methodExample  }
+            out { proto methodExample }
+        }
+
+        broadcast notifyRestrictedEvent {
+            someip { event_id 0x8003  event_group_id 0x0001 }
+            out { proto eventExample }
+        }
+    }
+}

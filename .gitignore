@@ -1,0 +1,10 @@
+.DS_Store
+.vscode/
+.codex_extracted_docs/
+*.zip
+*.tar.gz
+build*/
+*.o
+*.d
+__pycache__/
+*.pyc

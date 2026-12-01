@@ -1,0 +1,439 @@
+---
+config:
+  theme: default
+---
+sequenceDiagram
+    autonumber
+
+    actor U as User
+    participant A as Application Main Thread
+    participant H as Signal Handler
+    participant G as GNSS SDK
+    participant P as SIM / Network / Audio SDKs
+    participant V as Voice / eCall SDK
+    participant C as Application Callback Contexts
+    participant Q as Shared State / Queues / Caches
+    participant W as eCall Worker Thread
+    actor S as PSAP / Test Platform
+
+    U->>A: Start application with CLI arguments
+    A->>A: Initialize default configuration
+    A->>A: Parse and validate arguments
+
+    break --help requested
+        A->>A: Print usage
+        A-->>U: Exit with success
+    end
+
+    break Argument validation fails
+        A->>A: Print usage
+        A-->>U: Exit with failure
+    end
+
+    A->>Q: Set PULL and UPDATE runtime flags
+
+    opt --log-file supplied
+        A->>A: Open log file
+    end
+
+    break Log initialization fails
+        A-->>U: Exit with failure
+    end
+
+    A->>A: Register SIGINT and SIGTERM handlers
+
+    break Signal-handler registration fails
+        A->>A: Close optional log file
+        A-->>U: Exit with failure
+    end
+
+    opt --use-gnss enabled
+        A->>G: ql_gnss_init()
+        G-->>A: Initialization result
+
+        break GNSS initialization fails
+            A->>A: Log error and close optional log file
+            A-->>U: Exit with failure
+        end
+
+        A->>G: ql_gnss_reg_cb()
+        G-->>A: Registration result
+
+        break GNSS callback registration fails
+            A->>G: ql_gnss_deinit()
+            A->>A: Log error and close optional log file
+            A-->>U: Exit with failure
+        end
+
+        A->>G: ql_loc_set_start_mode(HOT_START)
+        G-->>A: Start-mode result
+
+        opt Start-mode setting fails
+            A->>A: Log warning and continue
+        end
+
+        A->>G: ql_gnss_start(1000, STANDALONE)
+        G-->>A: Start result
+
+        break GNSS start fails
+            A->>G: ql_gnss_deinit()
+            A->>A: Log error and close optional log file
+            A-->>U: Exit with failure
+        end
+
+        par Main-thread polling
+            loop Until fix, timeout, or cancellation
+                A->>Q: Read g_gnss_fix_received under g_gnss_lock
+                Q-->>A: Current fix status
+                opt No fix yet
+                    A->>A: sleep(1)
+                end
+            end
+        and Asynchronous GNSS reports
+            loop Zero or more location callbacks before GNSS stops
+                G--)C: gnss_location_cb(location)
+                opt Location contains latitude and longitude
+                    C->>Q: Store latitude and longitude under g_gnss_lock
+                    opt Location also contains bearing
+                        C->>Q: Store bearing and mark it valid
+                    end
+                    C->>Q: Set g_gnss_fix_received
+                end
+            end
+        end
+
+        A->>G: ql_gnss_stop()
+        A->>G: ql_gnss_deinit()
+
+        break GNSS collection is cancelled
+            A->>A: Log cancellation and close optional log file
+            A-->>U: Exit with failure
+        end
+
+        alt Usable GNSS fix is present and in MSD range
+            A->>Q: Copy cached GNSS fix under g_gnss_lock
+            Q-->>A: Coordinates and optional bearing
+            A->>A: Convert coordinates to MSD units
+            opt Bearing is valid
+                A->>A: Update vehicle direction
+            end
+            A->>A: Update position trust flag
+        else Timeout or unusable GNSS fix
+            A->>A: Keep CLI coordinates or unknown position
+        end
+    end
+
+    A->>A: build_msd()
+    activate A
+    A->>A: Populate EN 15722 MSD Version 2
+    A->>A: ql_msd_encode()
+    deactivate A
+
+    break MSD encoding fails
+        A->>A: Log error and close optional log file
+        A-->>U: Exit with failure
+    end
+
+    A->>Q: Cache encoded MSD under g_msd_lock
+    A->>A: Log and print MSD length and hexadecimal data
+
+    alt --dial not specified
+        A->>A: Log dry-run completion
+        A->>A: Close optional log file
+        A-->>U: Exit with success
+
+    else --dial specified
+        opt SIM check enabled
+            A->>P: ql_sim_init()
+            P-->>A: Initialization result
+
+            break SIM initialization fails
+                A->>A: Log error and close optional log file
+                A-->>U: Exit with failure
+            end
+
+            loop Until SIM ready, timeout, or cancellation
+                A->>P: ql_sim_get_card_info(SLOT_1)
+                P-->>A: Card, 3GPP application, and PIN states
+                opt SIM is not ready and time remains
+                    A->>A: sleep(1)
+                end
+            end
+
+            A->>P: ql_sim_deinit()
+
+            break SIM is not ready or check is cancelled
+                A->>A: Log error and close optional log file
+                A-->>U: Exit with failure
+            end
+        end
+
+        opt Network check enabled
+            A->>P: ql_nw_init()
+            P-->>A: Initialization result
+
+            break Network initialization fails
+                A->>A: Log error and close optional log file
+                A-->>U: Exit with failure
+            end
+
+            loop Until network ready, timeout, or cancellation
+                A->>P: ql_nw_get_voice_reg_status()
+                P-->>A: Voice registration and RAT
+                A->>P: ql_nw_get_data_reg_status()
+                P-->>A: Data registration and RAT
+                A->>P: ql_nw_get_ims_reg_status()
+                P-->>A: IMS registration status
+
+                Note over A,P: Test eCall requires full voice service<br/>Emergency eCall allows full or limited service<br/>CS eCall requires GSM/UMTS-family RAT<br/>NG-eCall additionally requires IMS registration<br/>Data registration is diagnostic only
+
+                opt Network is not ready and time remains
+                    A->>A: sleep(1)
+                end
+            end
+
+            A->>P: ql_nw_deinit()
+
+            break Network is not ready or check is cancelled
+                A->>A: Log error and close optional log file
+                A-->>U: Exit with failure
+            end
+        end
+
+        opt Audio initialization enabled
+            loop Until success, cancellation, or maximum 5 attempts
+                A->>P: ql_audio_init()
+                P-->>A: Initialization result
+                opt Attempt fails
+                    A->>A: sleep(1)
+                end
+            end
+
+            break Audio initialization fails or is cancelled
+                A->>A: Log error and close optional log file
+                A-->>U: Exit with failure
+            end
+        end
+
+        loop Until success, cancellation, or maximum 20 attempts
+            A->>V: ql_voice_init()
+            V-->>A: Initialization result
+            opt Attempt fails
+                A->>A: sleep(1)
+            end
+        end
+
+        break Voice initialization fails or is cancelled
+            opt Audio was initialized
+                A->>P: ql_audio_deinit()
+            end
+            A->>A: Log error and close optional log file
+            A-->>U: Exit with failure
+        end
+
+        A->>Q: Reset work queues, stop flag, and drop counters
+        A->>A: pthread_create(ecall_worker_main)
+
+        break Worker creation fails
+            A->>V: ql_voice_deinit()
+            opt Audio was initialized
+                A->>P: ql_audio_deinit()
+            end
+            A->>A: Log error and close optional log file
+            A-->>U: Exit with failure
+        end
+
+        A--)W: Worker thread becomes runnable
+        Note over A,W: Worker creation completes before callback registration<br/>Actual worker scheduling is independent
+
+        loop Until all callbacks register, cancellation, or maximum 10 attempts
+            A->>V: Register five callbacks sequentially
+            Note over A,V: call, eCall event, MSD status,<br/>PULL MSD, and service-error callbacks
+            V-->>A: First failure or all-success result
+
+            opt The current registration batch fails
+                A->>A: Log failure and sleep(1)
+                Note right of A: The next attempt restarts<br/>from the first callback
+            end
+
+            Note over V,C: Each successfully registered callback may fire immediately,<br/>including during later retries, configuration, or dialing
+        end
+
+        break Callback registration fails or is cancelled
+            A->>Q: Set g_work_stop and signal Worker
+            A->>W: pthread_join()
+            W-->>A: Worker terminated
+            A->>V: ql_voice_deinit()
+            opt Audio was initialized
+                A->>P: ql_audio_deinit()
+            end
+            A->>A: Close optional log file
+            A-->>U: Exit with failure
+        end
+
+        loop Until success, cancellation, or maximum 10 attempts
+            A->>V: ql_voice_ecall_set_config()
+            V-->>A: Configuration result
+            opt Attempt fails
+                A->>A: sleep(1)
+            end
+        end
+
+        break eCall configuration fails or is cancelled
+            A->>Q: Set g_work_stop and signal Worker
+            A->>W: pthread_join()
+            W-->>A: Worker terminated
+            A->>V: ql_voice_deinit()
+            opt Audio was initialized
+                A->>P: ql_audio_deinit()
+            end
+            A->>A: Close optional log file
+            A-->>U: Exit with failure
+        end
+
+        break g_running is cleared before dialing
+            A->>Q: Set g_work_stop and signal Worker
+            A->>W: pthread_join()
+            W-->>A: Worker terminated
+            A->>V: ql_voice_deinit()
+            opt Audio was initialized
+                A->>P: ql_audio_deinit()
+            end
+            A->>A: Close optional log file
+            A-->>U: Exit with failure
+        end
+
+        A->>V: ql_voice_ecall_dial(info containing MSD)
+        V-->>A: Dial request result
+
+        break Dial request fails
+            A->>Q: Set g_work_stop and signal Worker
+            A->>W: pthread_join()
+            W-->>A: Worker terminated
+            A->>V: ql_voice_deinit()
+            opt Audio was initialized
+                A->>P: ql_audio_deinit()
+            end
+            A->>A: Close optional log file
+            A-->>U: Exit with failure
+        end
+
+        V--)S: Begin eCall setup according to configured mode
+        Note over A,S: A successful dial API result means the request was accepted<br/>Actual establishment is reported asynchronously
+
+        Note over C,Q: Callback enqueue uses pthread_mutex_trylock()<br/>An item may be dropped when the lock is busy,<br/>its queue is full, or Worker shutdown has begun
+        Note over Q,W: Critical PULL and UPDATE work is dequeued<br/>before normal log work and does not preempt work already running
+
+        par Application main-thread wait loop
+            loop While g_running is not zero
+                A->>A: sleep(1)
+            end
+
+        and Asynchronous Voice / eCall callbacks
+            loop Zero or more callbacks before shutdown
+                alt Call, non-update event, or MSD status callback
+                    V--)C: voice_call_cb(), ecall_event_cb(),<br/>or ecall_status_cb()
+                    C->>Q: Try to enqueue APP_WORK_LOG
+
+                else PSAP requests PULL MSD
+                    S->>V: Request MSD
+                    V--)C: ecall_ims_send_msd_cb(trans_id)
+
+                    opt PULL response enabled
+                        C->>Q: Try to enqueue critical<br/>APP_WORK_SEND_PULL_MSD
+                    end
+
+                    C->>Q: Try to enqueue PULL request log
+
+                else PSAP requests an MSD update
+                    S->>V: Request MSD update
+                    V--)C: ecall_event_cb(msdupdate request)
+
+                    opt --auto-update-msd enabled
+                        C->>Q: Try to enqueue critical<br/>APP_WORK_UPDATE_MSD
+                    end
+
+                    C->>Q: Try to enqueue event log
+
+                else Voice service error
+                    V--)C: voice_service_error_cb(error)
+                    C->>Q: Try to enqueue error log
+                    C->>Q: Set g_running to 0
+                end
+            end
+
+        and User termination signal
+            opt User sends Ctrl+C or SIGTERM
+                U--)H: Deliver SIGINT or SIGTERM
+                H->>Q: Set g_running to 0
+            end
+
+        and Worker processing
+            loop For each work item dequeued during runtime
+                W->>Q: Wait for and dequeue the next work item
+                Q-->>W: Critical item first, otherwise log item
+
+                alt APP_WORK_LOG
+                    W->>W: app_log()
+
+                else APP_WORK_SEND_PULL_MSD
+                    W->>Q: Copy cached MSD under g_msd_lock
+                    Q-->>W: Encoded MSD or no available MSD
+
+                    alt Encoded MSD is available
+                        W->>V: ql_voice_ecall_ims_send_msd()
+                        V-->>W: API result
+                        opt Send request is accepted
+                            V--)S: Attempt requested MSD transmission
+                        end
+                    else No encoded MSD is available
+                        W->>W: Log failure
+                    end
+
+                else APP_WORK_UPDATE_MSD
+                    W->>Q: Copy cached MSD under g_msd_lock
+                    Q-->>W: Encoded MSD or no available MSD
+
+                    alt Encoded MSD is available
+                        W->>V: ql_voice_ecall_update_msd()
+                        V-->>W: API result
+                        Note over V,S: This updates the module's current MSD<br/>It does not itself confirm PSAP receipt
+                    else No encoded MSD is available
+                        W->>W: Log failure
+                    end
+                end
+            end
+        end
+
+        Note over A,V: Call completion alone does not clear g_running
+
+        opt --hangup-on-exit enabled
+            A->>V: ql_voice_ecall_hangup()
+            V-->>A: Hang-up result
+        end
+
+        A->>Q: Set g_work_stop and signal Worker
+        A->>W: pthread_join() and wait for Worker
+
+        loop Drain all remaining queued work
+            W->>Q: Dequeue remaining item
+            Q-->>W: Critical item first, otherwise log item
+            W->>W: Process remaining item
+        end
+
+        W->>W: Report non-zero critical and log drop counts
+        W->>W: Log worker shutdown
+        W-->>A: Worker terminated
+
+        Note over C,Q: Callbacks may still arrive until voice deinitialization<br/>Enqueue attempts after g_work_stop are dropped
+
+        A->>V: ql_voice_deinit()
+
+        opt Audio was initialized
+            A->>P: ql_audio_deinit()
+        end
+
+        A->>A: Close optional log file
+        Note over A,U: Current code returns success after the runtime loop,<br/>including when a voice-service error cleared g_running
+        A-->>U: Exit with success
+    end

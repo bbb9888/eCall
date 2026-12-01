@@ -1,0 +1,79 @@
+// Calculator.fidl
+// Every method must explicitly declare its kind in the someip{} block:
+//   asynchronous    — non-blocking, response via on<M>Response() callback
+//   synchronous     — blocking, returns bool, default timeout as C++ default arg
+//   fire_and_forget — no response, no out{} block
+//
+// in{} is optional for all kinds.
+// Omitting in{} means the method has no request payload.
+
+import calculator.proto
+
+interface Calculator {
+    {
+        service_id  = 0x1235
+        instance_id = 0x0001
+    
+        // ── Methods with request payload ─────────────────────────────────────────
+    
+        method add {
+            someip { method_id 0x0001  asynchronous }
+            in  { proto AddRequest  }
+            out { proto AddResponse }
+        }
+    
+        method subtract {
+            someip { method_id 0x0002  asynchronous }
+            in  { proto SubtractRequest  }
+            out { proto SubtractResponse }
+        }
+    
+        method divide {
+            someip { method_id 0x0003  synchronous }
+            in  { proto DivideRequest  }
+            out { proto DivideResponse }
+        }
+    
+        method multiply {
+            someip { method_id 0x0004  synchronous }
+            in  { proto MultiplyRequest  }
+            out { proto MultiplyResponse }
+        }
+    
+        method log {
+            someip { method_id 0x0005  fire_and_forget }
+            in  { proto LogRequest }
+        }
+    
+        // ── Methods without request payload ──────────────────────────────────────
+    
+        // No-payload async: callGetStatus() — no request arg, response via callback
+        method getStatus {
+            someip { method_id 0x0006  asynchronous }
+            out { proto StatusResponse }
+        }
+    
+        // No-payload sync: bool callGetVersionSync(VersionResponse&, timeout)
+        method getVersion {
+            someip { method_id 0x0007  synchronous }
+            out { proto VersionResponse }
+        }
+    
+        // No-payload fire-and-forget: sendPing() — no args, no response
+        method ping {
+            someip { method_id 0x0008  fire_and_forget }
+        }
+    
+        // ── Broadcasts ────────────────────────────────────────────────────────────
+    
+        broadcast onAccumulatorChanged {
+            someip { event_id 0x8001  event_group_id 0x0001 }
+            out { proto AccumulatorEvent }
+        }
+    
+        broadcast onError {
+            someip { event_id 0x8002  event_group_id 0x0001 }
+            out { proto ErrorEvent }
+        }
+    }
+}

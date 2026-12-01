@@ -1,0 +1,20 @@
+// Each method/broadcast carries its own someip{} deployment sub-block.
+
+import datatypeexample.proto
+
+interface DataTypeExample {
+    service_id  = 0x0016
+    instance_id = 0x0001
+
+    method dataMethod {
+        someip { method_id 0x0001 asynchronous }
+        in  { proto dataRequest  }
+        out { proto dataResponse }
+    }
+
+    method vectorMethod {
+        someip { method_id 0x0002 asynchronous }
+        in  { proto vectorRequest  }
+        out { proto vectorResponse }
+    }
+}

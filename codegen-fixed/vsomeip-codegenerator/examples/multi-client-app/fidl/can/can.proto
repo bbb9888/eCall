@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package someip.gen.can;
+
+
+message componentStatusRequest  {
+    bytes appStatus = 1;
+    bytes appVersion = 2;
+}
+
+message componentStatusResponse {}
+
+message componentStatusResult {
+    bytes sccAppStat = 1;
+    bytes sccAppVer = 2;
+}
+
+message canRaw {
+    repeated bytes itc = 1;
+}

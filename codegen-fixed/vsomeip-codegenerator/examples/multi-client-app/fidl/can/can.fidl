@@ -1,0 +1,24 @@
+// Each method/broadcast carries its own someip{} deployment sub-block.
+
+import can.proto
+
+interface Can {
+    service_id  = 0x0016
+    instance_id = 0x0001
+
+    method componentStatus {
+        someip { method_id 0x0001 asynchronous }
+        in  { proto componentStatusRequest  }
+        out { proto componentStatusResponse }
+    }
+
+    broadcast componentStatusEvent {
+        someip { event_id 0x8001  event_group_id 0x0001 }
+        out { proto componentStatusResult }
+    }
+
+    broadcast setCanRaw {
+        someip { event_id 0x8002  event_group_id 0x0001 }
+        out { proto canRaw }
+    }
+}

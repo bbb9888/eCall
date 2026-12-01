@@ -1,0 +1,35 @@
+{
+  "unicast": "127.0.0.1",
+  "max-payload-size-local": "4096",
+  "max-payload-size-reliable": "4096",
+  "logging": {
+    "level": "info",
+    "console": "true",
+    "dlt": "false"
+  },
+  "applications": [
+    {
+      "name": "ECallServer",
+      "id": "0x1343"
+    },
+    {
+      "name": "ECallClient",
+      "id": "0x1344"
+    },
+    {
+      "name": "ECallManualTestClient",
+      "id": "0x1345"
+    }
+  ],
+  "services": [
+    {
+      "service": "0x0055",
+      "instance": "0x5678",
+      "reliable": "30555"
+    }
+  ],
+  "routing": "ECallServer",
+  "service-discovery": {
+    "enable": "false"
+  }
+}

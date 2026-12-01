@@ -1,0 +1,42 @@
+import generic.proto
+
+interface GenericApi {
+    {
+        method setTrace {
+            someip { method_id 0x7001 asynchronous }
+            in  { proto logConfiguration }
+            out { proto logConfiguration }
+        }
+
+        method getTrace {
+            someip { method_id 0x7002 asynchronous }
+            out { proto logConfiguration }
+        }
+
+        broadcast traceEvent {
+            someip { event_id 0x8702  event_group_id 0x0001 }
+            out { proto tracesEvent }
+        }
+
+        method getSoftwareVersion {
+            someip { method_id 0x7003 asynchronous }
+            out { proto softwareVersion }
+        }
+
+        method getItcs {
+            someip { method_id 0x7004 asynchronous }
+            out { proto itcList }
+        }
+
+        broadcast ItcsEvent {
+            someip { event_id 0x8722  event_group_id 0x0001 }
+            out { proto itcList }
+        }
+
+        method setSystemProfileUpdate {
+            someip { method_id 0x7011 asynchronous }
+            in  { proto systemState }
+            out { proto systemState }
+        }
+    }
+}

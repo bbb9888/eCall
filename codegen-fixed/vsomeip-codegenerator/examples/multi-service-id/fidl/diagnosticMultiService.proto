@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package someipgen.bosch.diagnosticMultiService;
+
+message methodExample  {
+    string a = 1;
+}
+
+message eventExample {
+    string a = 1;
+    double b = 2;
+}
